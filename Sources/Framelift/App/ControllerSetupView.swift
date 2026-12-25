@@ -175,6 +175,7 @@ private extension ControllerIdentity.Kind {
         switch self {
         case .dualSense, .dualShock: "Last connected · Press PS to reconnect"
         case .xbox: "Last connected · Press Xbox to reconnect"
+        case .switch2: "Last connected · Open Finally the Controller Works and press a button"
         case .other: "Last connected · Turn it on to reconnect"
         }
     }

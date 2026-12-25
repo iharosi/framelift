@@ -5,6 +5,7 @@
 ### Added
 
 - Keyboard navigation for PlayStation menus while streaming.
+- Nintendo Switch 2 controllers through Finally the Controller Works, with motion and rumble.
 
 ## 1.0.6 - 2026-12-21
 

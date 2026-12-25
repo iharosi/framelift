@@ -3,7 +3,7 @@ import Foundation
 
 struct ControllerIdentity: Codable, Equatable, Sendable {
     enum Kind: String, Codable, CaseIterable, Sendable {
-        case dualSense, dualShock, xbox, other
+        case dualSense, dualShock, xbox, switch2, other
     }
 
     var name: String

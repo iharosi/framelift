@@ -59,6 +59,20 @@ Use these keys to navigate PlayStation menus while the stream window is active. 
 
 Esc leaves the stream. Use Delete to go back in a menu.
 
+## Nintendo Switch 2 controllers
+
+Joy-Con 2, Pro Controller 2 and the Switch Online GameCube controller work through [Finally the Controller Works](https://github.com/Peterksharma/switch2mac). Open it, connect the controller there, then press a button. Buttons match by position: B is Cross and A is Circle. Motion and rumble work too.
+
+| Switch 2 | PS5 button |
+| --- | --- |
+| B / A / Y / X | Cross / Circle / Square / Triangle |
+| L / R, ZL / ZR | L1 / R1, L2 / R2 |
+| Plus / Minus | Options / Create |
+| Home | PS button |
+| Capture | Touchpad click |
+
+If a DualSense or another controller is connected too, Framelift uses the first one you press a button on.
+
 ## Network
 
 Pair the Mac and PS5 on the same local network first. Wi-Fi, Ethernet, and a mix of the two all work. After pairing, use **Connect › Over Internet…** to play from another network.

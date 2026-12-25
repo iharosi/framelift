@@ -29,6 +29,8 @@ final class InputManager: ObservableObject, @unchecked Sendable {
     private var controllerTransport: DualSenseTransport?
     private var watchedControllers: [GCController] = []
     private var controllerConfirmed = false
+    private var switch2: Switch2Bridge?
+    private var switch2Player: Int?
     private var haptics: ControllerHaptics?
     private var dualSense: DualSenseOutput?
     private var hidTriggersFailed = false
@@ -83,6 +85,7 @@ final class InputManager: ObservableObject, @unchecked Sendable {
                 center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
                     self?.queue.async { self?.feedbackSettingMaybeChanged() }
                 })
+            openSwitch2Bridge()
             refreshControllers()
 
             let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
@@ -106,6 +109,8 @@ final class InputManager: ObservableObject, @unchecked Sendable {
             watchedControllers.removeAll()
             controllerConfirmed = false
             detachController(clearFeedback: true, closeWait: 0.1)
+            releaseSwitch2()
+            switch2 = nil
             publishController(nil)
             lastTriggers = nil
             triggerFilter.reset()
@@ -130,7 +135,7 @@ final class InputManager: ObservableObject, @unchecked Sendable {
         case .dualSense: 4
         case .dualShock: 3
         case .xbox: 2
-        case .other: 1
+        case .switch2, .other: 1
         }
     }
 
@@ -150,6 +155,8 @@ final class InputManager: ObservableObject, @unchecked Sendable {
         let connection =
             connected == nil
             ? nil
+            : connected?.kind == .switch2
+            ? "Connected via Finally the Controller Works"
             : controllerTransport.map { "Connected via \($0.rawValue)" } ?? (connected?.kind == .dualSense ? "Connected · transport unverified" : "Connected")
         DispatchQueue.main.async {
             let last = self.controllerStatus?.lastConnected ?? ControllerIdentity.stored()
@@ -180,7 +187,9 @@ final class InputManager: ObservableObject, @unchecked Sendable {
         }
         watchedControllers = watching
         if connected.isEmpty {
-            publishController(nil)
+            if switch2Player == nil {
+                if let player = switch2?.connected.keys.min() { selectSwitch2(player) } else { publishController(nil) }
+            }
             return
         }
         guard !controllerConfirmed, let best = connected.max(by: { rank($0) < rank($1) }),
@@ -213,7 +222,63 @@ final class InputManager: ObservableObject, @unchecked Sendable {
         if candidate === controller { sendIfChanged() }
     }
 
+    private func openSwitch2Bridge() {
+        let bridge = Switch2Bridge(queue: queue)
+        bridge?.onState = { [weak self] player, pressed in self?.switch2Changed(player, pressed: pressed) }
+        bridge?.onRename = { [weak self] player in
+            guard let self, self.switch2Player == player else { return }
+            self.publishSwitch2(player)
+        }
+        bridge?.onLost = { [weak self] player in
+            guard let self, self.switch2Player == player else { return }
+            self.controllerConfirmed = false
+            self.releaseSwitch2()
+            self.refreshControllers()
+        }
+        switch2 = bridge
+    }
+
+    private func switch2Changed(_ player: Int, pressed: Bool) {
+        guard running else { return }
+        if !controllerConfirmed, pressed {
+            controllerConfirmed = true
+            for pad in watchedControllers { pad.extendedGamepad?.valueChangedHandler = nil }
+            watchedControllers.removeAll()
+            if switch2Player != player { selectSwitch2(player) }
+        } else if controller == nil, switch2Player == nil {
+            selectSwitch2(player)
+        }
+        if switch2Player == player { sendIfChanged() }
+    }
+
+    private func selectSwitch2(_ player: Int) {
+        if controller != nil { detachController(clearFeedback: true) }
+        releaseSwitch2()
+        switch2Player = player
+        triggerFilter.reset()
+        rumble = (0, 0)
+        hapticLevel = (0, 0)
+        setSummary("Switch 2 rumble")
+        publishSwitch2(player)
+        sendIfChanged()
+    }
+
+    private func releaseSwitch2() {
+        guard let player = switch2Player else { return }
+        switch2?.setRumble(player: player, left: 0, right: 0)
+        switch2Player = nil
+        setSummary("none")
+        triggerFilter.reset()
+        send(ControllerSnapshot(), force: true)
+    }
+
+    private func publishSwitch2(_ player: Int) {
+        guard let name = switch2?.connected[player]?.name else { return }
+        publishController(ControllerIdentity(name: name, kind: .switch2))
+    }
+
     private func select(_ candidate: GCController) {
+        releaseSwitch2()
         if controller != nil {
             detachController(clearFeedback: true)
             send(ControllerSnapshot(), force: false)
@@ -280,7 +345,12 @@ final class InputManager: ObservableObject, @unchecked Sendable {
 
     private func currentSnapshot() -> ControllerSnapshot {
         var s = ControllerSnapshot()
-        if let pad = controller?.extendedGamepad {
+        if let player = switch2Player, let state = switch2?.connected[player]?.state {
+            s = state.snapshot
+            let triggers = triggerFilter.apply(l2: s.l2, r2: s.r2, now: HostClock.seconds(HostClock.now()))
+            s.l2 = triggers.l2
+            s.r2 = triggers.r2
+        } else if let pad = controller?.extendedGamepad {
             read(pad, into: &s)
         }
         return s
@@ -364,6 +434,12 @@ final class InputManager: ObservableObject, @unchecked Sendable {
     }
 
     private func addMotion(into s: inout ControllerSnapshot) {
+        if let player = switch2Player, let value = switch2?.connected[player] {
+            (s.gyro, s.accel) = value.state.motion
+            s.motionValid = true
+            s.motionTimestampUs = UInt64(value.received * 1_000_000)
+            return
+        }
         guard let m = controller?.motion else { return }
         let (gyro, accel) = Self.sdlMotion(m)
         s.gyro = gyro
@@ -410,6 +486,7 @@ final class InputManager: ObservableObject, @unchecked Sendable {
         let began = ProcessInfo.processInfo.systemUptime
         timing.tick(at: began)
         defer { timing.body(milliseconds: (ProcessInfo.processInfo.systemUptime - began) * 1000) }
+        switch2?.poll()
         var s = currentSnapshot()
         addMotion(into: &s)
         send(s, force: true)
@@ -509,7 +586,13 @@ final class InputManager: ObservableObject, @unchecked Sendable {
             hapticLevel = (0, 0)
         }
         guard let dualSense else {
-            haptics?.set(left: max(rumble.l, hapticLevel.l) * hapticIntensity.scale, right: max(rumble.r, hapticLevel.r) * hapticIntensity.scale)
+            let left = max(rumble.l, hapticLevel.l) * hapticIntensity.scale
+            let right = max(rumble.r, hapticLevel.r) * hapticIntensity.scale
+            if let switch2Player {
+                switch2?.setRumble(player: switch2Player, left: left, right: right)
+            } else {
+                haptics?.set(left: left, right: right)
+            }
             return
         }
         if hapticIntensity == .off { dualSense.setRumble(left: 0, right: 0); return }
