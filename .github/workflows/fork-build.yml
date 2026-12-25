@@ -1,0 +1,46 @@
+name: Fork build
+
+# Ad hoc signed app for personal use. Needs no secrets.
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Homebrew dependencies
+        run: brew install cmake protobuf miniupnpc libevent json-c opus openssl@3
+
+      - name: Build libchiaki
+        run: scripts/build_chiaki.sh
+
+      - name: Build app
+        run: |
+          scripts/bundle_app.sh
+          ditto -c -k --keepParent dist/Framelift.app dist/Framelift-macOS-arm64.zip
+
+      - name: Test
+        run: swift test --no-parallel
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Framelift-app
+          path: dist/Framelift-macOS-arm64.zip
+          if-no-files-found: error
