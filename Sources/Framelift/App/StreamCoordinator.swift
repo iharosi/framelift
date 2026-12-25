@@ -639,6 +639,8 @@ extension StreamCoordinator: StreamWindowDelegate {
         latencyProbe.toggle()
     }
 
+    func streamWindowKeyboardChanged(_ buttons: ControllerSnapshot.Buttons) { input.setKeyboardButtons(buttons) }
+
     func toggleRecording() {
         if isRecording { stopRecording(); return }
         guard phase == .streaming else { return }

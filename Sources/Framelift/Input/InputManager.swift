@@ -44,6 +44,7 @@ final class InputManager: ObservableObject, @unchecked Sendable {
     private var triggerFilter = TriggerFilter()
     private var gyroAim = GyroAim()
     private var buttonMapping = ControllerMapping()
+    private var keyboardButtons: ControllerSnapshot.Buttons = []
 
     private var hapticIntensity: ControllerEffectIntensity = .strong
     private var triggerIntensity: ControllerEffectIntensity = .strong
@@ -108,6 +109,7 @@ final class InputManager: ObservableObject, @unchecked Sendable {
             publishController(nil)
             lastTriggers = nil
             triggerFilter.reset()
+            keyboardButtons = []
             send(ControllerSnapshot(), force: true)
             lastSent = nil
         }
@@ -385,12 +387,21 @@ final class InputManager: ObservableObject, @unchecked Sendable {
     private func send(_ raw: ControllerSnapshot, force: Bool) {
         var s = buttonMapping.apply(raw)
         gyroAim.apply(to: &s)
+        // Keys are already named after PS5 buttons, so controller remapping doesn't apply to them.
+        s.buttons.formUnion(keyboardButtons)
         if !force, let last = lastSent, last == s { return }
         lastSent = s
         if let target = sink {
             let began = ProcessInfo.processInfo.systemUptime
             target.send(s)
             timing.sent(milliseconds: (ProcessInfo.processInfo.systemUptime - began) * 1000)
+        }
+    }
+
+    func setKeyboardButtons(_ buttons: ControllerSnapshot.Buttons) {
+        queue.async { [self] in
+            keyboardButtons = buttons
+            sendIfChanged()
         }
     }
 

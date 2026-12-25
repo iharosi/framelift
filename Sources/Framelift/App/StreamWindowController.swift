@@ -7,6 +7,7 @@ protocol StreamWindowDelegate: AnyObject {
     func streamWindowRequestedLeave()
     func streamWindowToggledOverlay(_ visible: Bool)
     func streamWindowToggledLatencyProbe()
+    func streamWindowKeyboardChanged(_ buttons: ControllerSnapshot.Buttons)
 }
 
 private final class StreamWindow: NSWindow {
@@ -28,6 +29,7 @@ final class StreamWindowController: NSObject, NSWindowDelegate {
     private let wantsFullscreen: Bool
     private var overlayOn: Bool
     private var eventMonitor: Any?
+    private var keyboard = KeyboardInput()
     private var menuObservers: [NSObjectProtocol] = []
     private var trackingMenu = false
     private var cursorHidden = false
@@ -170,14 +172,23 @@ final class StreamWindowController: NSObject, NSWindowDelegate {
         let center = NotificationCenter.default
         menuObservers = [
             center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.trackingMenu = true }
+                MainActor.assumeIsolated {
+                    self?.trackingMenu = true
+                    self?.releaseKeys()
+                }
             },
             center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.trackingMenu = false }
             }
         ]
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, !self.trackingMenu, event.window === self.window, self.window.attachedSheet == nil else { return event }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            guard let self else { return event }
+            if event.type == .keyUp {
+                guard self.keyboard.release(event.keyCode) else { return event }
+                self.delegate?.streamWindowKeyboardChanged(self.keyboard.buttons)
+                return nil
+            }
+            guard !self.trackingMenu, event.window === self.window, self.window.attachedSheet == nil else { return event }
             return self.route(event)
         }
     }
@@ -207,7 +218,17 @@ final class StreamWindowController: NSObject, NSWindowDelegate {
             }
             return nil
         }
+        if mods.isDisjoint(with: [.command, .control, .option]), keyboard.press(event.keyCode, isRepeat: event.isARepeat) {
+            if !event.isARepeat { delegate?.streamWindowKeyboardChanged(keyboard.buttons) }
+            return nil
+        }
         return event
+    }
+
+    private func releaseKeys() {
+        guard !keyboard.buttons.isEmpty else { return }
+        keyboard.releaseAll()
+        delegate?.streamWindowKeyboardChanged([])
     }
 
     private func teardownInput() {
@@ -216,6 +237,7 @@ final class StreamWindowController: NSObject, NSWindowDelegate {
         menuObservers.forEach { NotificationCenter.default.removeObserver($0) }
         menuObservers.removeAll()
         trackingMenu = false
+        releaseKeys()
         showCursor()
     }
 
@@ -227,7 +249,10 @@ final class StreamWindowController: NSObject, NSWindowDelegate {
         if !closingProgrammatically { hideCursor() }
     }
 
-    func windowDidResignKey(_ notification: Notification) { showCursor() }
+    func windowDidResignKey(_ notification: Notification) {
+        releaseKeys()
+        showCursor()
+    }
 
     func windowDidChangeScreen(_ notification: Notification) {
         guard hasShown, !closingProgrammatically, let screen = window.screen else { return }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Keyboard navigation for PlayStation menus while streaming.
+
 ## 1.0.6 - 2026-12-21
 
 ### Added

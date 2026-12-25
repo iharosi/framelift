@@ -27,7 +27,7 @@
 
 ## Install
 
-**Requires macOS 27 or later.** You also need an Apple Silicon Mac (M1 or newer) and a game controller.
+**Requires macOS 27 or later.** You also need an Apple Silicon Mac (M1 or newer) and a game controller to play. The keyboard can navigate PlayStation menus.
 
 1. Download `Framelift-<version>-macOS-arm64.zip` from [Releases](../../releases/latest), unzip it and move **Framelift.app** to Applications.
 2. Open Framelift. If macOS blocks the first launch, approve it under **System Settings › Privacy & Security › Open Anyway**.
@@ -40,6 +40,24 @@ Use **Framelift › Check for Updates…** to check now. Manage automatic checks
 2. In Framelift, click **Pair** next to your PS5 and **Sign in with PlayStation**, using the account that's signed in on the PS5.
 3. On the PS5, open **Remote Play › Pair Device** and type the 8-digit PIN into Framelift.
 4. Click your PS5 to start playing. Esc or ⇧⌘Q leaves the stream.
+
+## Keyboard
+
+Use these keys to navigate PlayStation menus while the stream window is active. They work with or without a controller connected. Letters refer to key positions on a US keyboard.
+
+| Key | PS5 button |
+| --- | --- |
+| Arrow keys | D-pad |
+| Return | Cross |
+| Delete (⌫) | Circle |
+| S | Square |
+| T | Triangle |
+| Q / E | L1 / R1 |
+| P | PS button |
+| O | Options |
+| C | Create |
+
+Esc leaves the stream. Use Delete to go back in a menu.
 
 ## Network
 
